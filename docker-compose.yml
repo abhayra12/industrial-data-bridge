@@ -1,0 +1,123 @@
+version: '3.8'
+
+services:
+  # ==========================================================================
+  # Core Data Bridge Service (Edge Connector)
+  # ==========================================================================
+  data-bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: data-bridge
+    volumes:
+      - ./src:/app/src:ro
+      - ./config:/config:ro
+      - data-bridge-data:/data
+      - data-bridge-logs:/var/log/data-bridge
+    environment:
+      - DATA_BRIDGE_CONFIG=/config/config.yaml
+      - AUDIT_SIGNING_KEY=${AUDIT_SIGNING_KEY:-development-key-change-in-production}
+    ports:
+      - "8080:8080"   # Health check
+      - "9090:9090"   # Prometheus metrics
+    depends_on:
+      - mqtt-broker
+    networks:
+      - data-bridge-net
+    restart: unless-stopped
+
+  # ==========================================================================
+  # MQTT Broker (Mosquitto - for local development)
+  # ==========================================================================
+  mqtt-broker:
+    image: eclipse-mosquitto:2
+    container_name: mqtt-broker
+    volumes:
+      - ./config/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+      - mqtt-log:/mosquitto/log
+    ports:
+      - "1883:1883"   # MQTT
+      - "9001:9001"   # WebSocket
+    networks:
+      - data-bridge-net
+    restart: unless-stopped
+
+  # ==========================================================================
+  # OPC UA Simulator (for testing without real PLC)
+  # ==========================================================================
+  opcua-simulator:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: opcua-simulator
+    command: ["python", "-m", "data_bridge.tools.opcua_simulator"]
+    volumes:
+      - ./src:/app/src:ro
+    ports:
+      - "4840:4840"   # OPC UA
+    networks:
+      - data-bridge-net
+    restart: unless-stopped
+
+  # ==========================================================================
+  # Prometheus (Metrics collection)
+  # ==========================================================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9091:9090"
+    networks:
+      - data-bridge-net
+    restart: unless-stopped
+
+  # ==========================================================================
+  # Grafana (Dashboards)
+  # ==========================================================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - data-bridge-net
+    restart: unless-stopped
+
+  # ==========================================================================
+  # DuckDB (Local data warehouse for development)
+  # ==========================================================================
+  # DuckDB is embedded, but we can use a web UI
+  duckdb-ui:
+    image: grantjenks/duckdb-web:latest
+    container_name: duckdb-ui
+    volumes:
+      - data-bridge-data:/data:ro
+    ports:
+      - "8081:8080"
+    networks:
+      - data-bridge-net
+    restart: unless-stopped
+
+volumes:
+  data-bridge-data:
+  data-bridge-logs:
+  mqtt-data:
+  mqtt-log:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  data-bridge-net:
+    driver: bridge

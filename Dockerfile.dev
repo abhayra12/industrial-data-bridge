@@ -1,0 +1,34 @@
+# Build stage for development with hot reload
+FROM python:3.11-slim as dev
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv
+RUN pip install uv
+
+# Copy project files
+COPY pyproject.toml ./
+
+# Create virtual environment and install dependencies with dev extras
+RUN uv venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+RUN uv pip install -e ".[dev]"
+
+# Create directories
+RUN mkdir -p /data /var/log/data-bridge /config
+
+# Environment variables
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+# Expose ports
+EXPOSE 8080 9090
+
+# Default command for development
+CMD ["python", "-m", "data_bridge.main", "run", "--config", "/config/config.yaml"]

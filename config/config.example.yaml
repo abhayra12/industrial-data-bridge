@@ -1,0 +1,203 @@
+# Data Bridge Configuration
+# Copy this file to config.yaml and customize for your environment
+
+data_bridge:
+  # Unique identifier for this edge connector instance
+  name: "cement-plant-kiln-line-1"
+  
+  # Logging configuration
+  logging:
+    level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+    format: "json"  # json or console
+    
+  # Audit logging for security compliance
+  audit:
+    enabled: true
+    log_path: "/var/log/data-bridge/audit.log"
+    # Sign logs with HMAC for tamper detection
+    sign_logs: true
+    signing_key_env: "AUDIT_SIGNING_KEY"
+
+# OPC UA Connection Settings
+opcua:
+  # OPC UA server endpoint
+  server_url: "opc.tcp://192.168.1.100:4840"
+  
+  # Security settings (recommended: SignAndEncrypt)
+  security_mode: "SignAndEncrypt"  # None, Sign, SignAndEncrypt
+  security_policy: "Basic256Sha256"  # None, Basic256, Basic256Sha256
+  
+  # Authentication
+  auth:
+    type: "certificate"  # anonymous, username, certificate
+    # For username auth:
+    # username_env: "OPCUA_USERNAME"
+    # password_env: "OPCUA_PASSWORD"
+    
+    # For certificate auth:
+    certificate_path: "/config/certs/opcua_client.pem"
+    private_key_path: "/config/certs/opcua_client_key.pem"
+    server_certificate_path: "/config/certs/opcua_server.pem"
+  
+  # Connection settings
+  connection:
+    timeout_ms: 10000
+    session_timeout_ms: 3600000  # 1 hour
+    reconnect_interval_s: 5
+    max_reconnect_attempts: -1  # -1 = infinite
+  
+  # Nodes to subscribe to
+  # Use OPC UA browse or discovery tool to find node IDs
+  nodes:
+    - node_id: "ns=2;s=Kiln.Temperature"
+      name: "kiln_temperature"
+      description: "Rotary kiln internal temperature"
+      unit: "°C"
+      sampling_interval_ms: 1000
+      deadband: 0.5  # Only report if value changes by more than this
+      
+    - node_id: "ns=2;s=Kiln.RotationSpeed"
+      name: "rotation_speed"
+      description: "Kiln rotation speed"
+      unit: "RPM"
+      sampling_interval_ms: 500
+      
+    - node_id: "ns=2;s=Kiln.FuelFlowRate"
+      name: "fuel_flow_rate"
+      description: "Fuel input flow rate"
+      unit: "m³/h"
+      sampling_interval_ms: 2000
+      
+    - node_id: "ns=2;s=Kiln.ExhaustGasTemp"
+      name: "exhaust_gas_temp"
+      description: "Exhaust gas temperature"
+      unit: "°C"
+      sampling_interval_ms: 1000
+
+# MQTT / Sparkplug B Settings
+mqtt:
+  # Broker connection (in DMZ)
+  broker:
+    url: "mqtts://mqtt.dmz.company.com:8883"
+    # For non-TLS (development only):
+    # url: "mqtt://localhost:1883"
+    
+  # Client identification
+  client_id: "data-bridge-kiln-1"
+  
+  # Sparkplug B configuration
+  sparkplug:
+    enabled: true
+    group_id: "CementPlant"
+    edge_node_id: "Kiln-Line-1"
+    # Device ID is derived from node configuration
+    
+  # TLS/mTLS settings
+  tls:
+    enabled: true
+    ca_cert_path: "/config/certs/mqtt_ca.pem"
+    client_cert_path: "/config/certs/mqtt_client.pem"
+    client_key_path: "/config/certs/mqtt_client_key.pem"
+    # Verify server hostname
+    verify_hostname: true
+    
+  # Connection settings
+  connection:
+    keepalive_s: 60
+    clean_session: false  # Maintain session for QoS 1/2
+    reconnect_interval_s: 5
+    
+  # Publishing settings
+  publish:
+    qos: 1  # 0=at most once, 1=at least once, 2=exactly once
+    batch_size: 100  # Max messages per batch
+    batch_interval_ms: 1000  # Max time to wait before sending batch
+
+# Local Buffer (Store-and-Forward)
+buffer:
+  # Buffer type: sqlite or redis
+  type: "sqlite"
+  
+  # SQLite settings
+  sqlite:
+    path: "/data/buffer.db"
+    # Maximum buffer size before oldest entries are dropped
+    max_size_mb: 500
+    # How long to keep data (for recovery)
+    retention_hours: 168  # 7 days
+    
+  # Redis settings (alternative)
+  # redis:
+  #   url: "redis://localhost:6379"
+  #   db: 0
+  #   max_memory_mb: 500
+    
+  # Forwarding settings
+  forward:
+    batch_size: 1000
+    interval_ms: 100
+    # Retry failed sends
+    max_retries: 3
+    retry_delay_ms: 1000
+
+# dlt Pipeline Settings (for cloud ingestion)
+pipeline:
+  # Only enable if running cloud-side pipeline
+  enabled: false
+  
+  # Pipeline name
+  name: "industrial_data"
+  
+  # Destination settings
+  destination:
+    type: "duckdb"  # duckdb, postgres, bigquery, snowflake
+    
+    # DuckDB (local development)
+    duckdb:
+      path: "/data/warehouse.duckdb"
+      
+    # PostgreSQL / TimescaleDB
+    # postgres:
+    #   connection_string_env: "POSTGRES_CONNECTION_STRING"
+    
+    # BigQuery
+    # bigquery:
+    #   project_id: "your-gcp-project"
+    #   dataset: "industrial_data"
+    #   credentials_path: "/config/gcp-credentials.json"
+  
+  # Schema settings
+  schema:
+    # Auto-evolve schema when new tags appear
+    auto_evolve: true
+    # Naming convention for tables
+    naming_convention: "snake_case"
+
+# Observability
+observability:
+  # Prometheus metrics endpoint
+  metrics:
+    enabled: true
+    port: 9090
+    path: "/metrics"
+    
+  # Health check endpoint
+  health:
+    enabled: true
+    port: 8080
+    path: "/health"
+    
+  # Tracing (OpenTelemetry)
+  tracing:
+    enabled: false
+    # otlp_endpoint: "http://jaeger:4317"
+
+# Data anonymization (for IP sovereignty)
+anonymization:
+  enabled: false
+  # Strip metadata before sending
+  strip_metadata: true
+  # Map original tag names to anonymized names
+  tag_mapping:
+    "Kiln.Temperature": "Sensor_A_001"
+    "Kiln.RotationSpeed": "Sensor_A_002"

@@ -1,0 +1,12 @@
+# Certificate Directory
+# 
+# Place your certificates here:
+# - opcua_client.pem      : OPC UA client certificate
+# - opcua_client_key.pem  : OPC UA client private key
+# - opcua_server.pem      : OPC UA server certificate (for verification)
+# - mqtt_ca.pem           : MQTT broker CA certificate
+# - mqtt_client.pem       : MQTT client certificate (for mTLS)
+# - mqtt_client_key.pem   : MQTT client private key
+#
+# SECURITY: Never commit actual certificates to git!
+# This directory is gitignored except for this file.
